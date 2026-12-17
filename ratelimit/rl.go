@@ -38,19 +38,21 @@ func (l *Limiter) Allow() bool {
 	defer l.mu.Unlock()
 	now := l.now()
 
-	timeHasPassed := now.Unix() - l.last.Unix()
+	timeHasPassed := now.Sub(l.last).Seconds()
 
-	tokensWeHave := l.tokens + float64(timeHasPassed)*l.rate
+	tokensWeHave := l.tokens + timeHasPassed*l.rate
 
 	if tokensWeHave > l.burst {
 		tokensWeHave = l.burst
 	}
 
+	l.last = now
 	if tokensWeHave >= 1 {
 		l.tokens = tokensWeHave - 1
-		l.last = l.now()
 		return true
 	}
+
+	l.tokens = tokensWeHave
 
 	return false
 }
@@ -82,7 +84,6 @@ func NewMulti(rate float64, burst int) *MultiLimiter {
 }
 func (m *MultiLimiter) Allow(clientID string) bool {
 	m.clientsMu.Lock()
-	defer m.clientsMu.Unlock()
 
 	clientLimiter, ok := m.clients[clientID]
 	if !ok {
@@ -92,6 +93,8 @@ func (m *MultiLimiter) Allow(clientID string) bool {
 		m.clients[clientID] = clientLimiter
 	}
 
+	m.clientsMu.Unlock()
+
 	return clientLimiter.Allow()
 }
 
@@ -99,10 +102,13 @@ func (m *MultiLimiter) Allow(clientID string) bool {
 func (m *MultiLimiter) Cleanup(idle time.Duration) { // забыть клиентов, неактивных дольше idle
 	m.clientsMu.Lock()
 	defer m.clientsMu.Unlock()
-
 	for k, v := range m.clients {
+		v.mu.Lock()
 		if v.now().Sub(v.last) > idle {
+			v.mu.Unlock()
 			delete(m.clients, k)
+		} else {
+			v.mu.Unlock()
 		}
 	}
 }
