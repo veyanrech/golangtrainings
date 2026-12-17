@@ -1,7 +1,5 @@
 package projects
 
-// Mirantis-style drill: a small REST API on the Go 1.22+ standard library.
-//
 // Implement in projects.go:
 //
 //	func NewServer() http.Handler
